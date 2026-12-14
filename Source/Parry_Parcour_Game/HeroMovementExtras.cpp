@@ -1,4 +1,5 @@
 #include "HeroMovementExtras.h"
+#include "BossAppearance.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -433,6 +434,8 @@ void UHeroParryLibrary::ConsumeParry(ACharacter* InHero, AActor* From)
         P->SetPropertyValue_InContainer(InHero, false);
     if (From)
     {
+        if (UBossAppearance* Boss = From->FindComponentByClass<UBossAppearance>())
+            Boss->PlayParry(InHero);
         FVector To = From->GetActorLocation() - InHero->GetActorLocation();
         To.Z = 0.f;
         if (!To.IsNearlyZero()) InHero->SetActorRotation(FRotator(0.f, To.Rotation().Yaw, 0.f));
