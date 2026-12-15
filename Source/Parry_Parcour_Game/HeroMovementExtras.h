@@ -65,6 +65,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float StraightEdgeAngle = 10.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float ClimbUpTime = 1.1f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float StandUpTime = .6f;
+    /** While hanging the body leans away from the wall around the hands by this angle, so the feet do not clip into the wall. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float HangTiltDegrees = 9.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float HangTiltInTime = .25f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float HangTiltOutTime = .2f;
     /** No new grab right after letting go. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ledge") float RegrabDelay = .4f;
 
@@ -77,6 +81,24 @@ public:
     UFUNCTION(BlueprintCallable, Category="Ledge") void ReleaseLedge();
     bool IsOnLedge() const { return LedgeState != EHeroLedgeState::None; }
 
+    // --- Parry feel ---
+    /** The hero turns toward the attacker over this time (s) instead of snapping. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Parry feel") float ParryTurnTime = .1f;
+    /** The body is pushed back this far (cm, visual only) when a hit is parried, then springs back. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Parry feel") float ParryRecoilDistance = 14.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Parry feel") float ParryRecoilTime = .2f;
+    /** The hero's animation freezes this long (real seconds) at the moment of the parried hit. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Parry feel") float ParryHitStopTime = .05f;
+
+    /** Called by ConsumeParry for every parried hit. */
+    void NotifyParryHit(AActor* From);
+    /** Counts up for every parried hit, immediately (read by the animation instance). */
+    int32 ParryHitCount = 0;
+    /** Counts up whenever the type of the last parry is known (read by the animation instance). */
+    int32 ParryResultSerial = 0;
+    /** True = partial parry of a combo (no counter), false = final parry (counter window opened). */
+    bool bLastParryPartial = false;
+
 protected:
     virtual void BeginPlay() override;
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -85,11 +107,22 @@ private:
     ACharacter* Hero() const;
     bool ReadBool(FName Name) const;
     void UpdateLockOn(float Dt);
-    bool FindLedge(const FVector& From, const FVector& Forward, FVector& OutWallPoint, FVector& OutNormal, float& OutTopZ) const;
+    bool FindLedge(const FVector& From, const FVector& Forward, FVector& OutWallPoint, FVector& OutNormal, float& OutTopZ, float ProbeRadius = 0.f) const;
+    void UpdateHangTilt(float Dt);
+    float HangTilt = 0.f;
+    FVector HangTiltRestLoc = FVector::ZeroVector;
+    FRotator HangTiltRestRot = FRotator::ZeroRotator;
+    bool HangTiltHaveRest = false;
     void TryGrab();
     void TickHanging(float Dt);
     void TickClimb(float Dt);
-    void SetState(EHeroLedgeState S) { LedgeState = S; StateTime = 0.f; }
+    void SetState(EHeroLedgeState S) { LedgeState = S; StateTime = 0.f; if (S != EHeroLedgeState::None) RemoveParryRecoil(); }
+    void UpdateParryFeel(float Dt);
+    void RemoveParryRecoil();
+    double ParryHitReal = -100.0, ParryHitStopUntil = -1.0;
+    bool bParryResultPending = false, bParryTurning = false, bHitStopActive = false;
+    float ParryTurnYaw = 0.f, ParryTurnSpeed = 0.f, SavedAnimRate = 1.f;
+    FVector ParryRecoilApplied = FVector::ZeroVector;
     void UpdateAirRules();
     void UpdateTurnInPlace(float Dt);
     float LastStandTime = 0.f, TurnTargetYaw = 0.f, TurnStartTime = 0.f;
