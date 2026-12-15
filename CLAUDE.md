@@ -108,8 +108,8 @@ Spieler leicht (Homing 1200) und leben nur 3 s.
 Fernkämpfer-Salve 2, Turm 1). Jeder geparierte Treffer blockt nur; erst der
 letzte geparierte Treffer löst Zeitlupe, Counter-Fenster und Stagger aus.
 Trifft ein Teil der Combo den Spieler, gibt es für diesen Angriff keinen
-Counter. Teil-Parry = grüne Funken (NS\_ParrySpark\_Green), letzter Parry =
-rote Funken (NS\_ParrySpark\_Red).
+Counter. Teil-Parry = grüne, kleine Funken, letzter Parry =
+rote, größere Funken (ein Effekt NS_ParryBurst, Werte in BP_PlayerHero.SpawnParrySparkAt, Ort am Berührungspunkt).
 * Nahkämpfer blitzt 0,1 s vor jedem Treffer rot auf (FlashRed in BP\_EnemyBase,
 Overlay M\_HitFlash 0,15 s, vorheriges Overlay wie die Markierung bleibt
 erhalten). In StartAttack steht vor jedem HitboxOn: Delay (alt − 0,1) →
