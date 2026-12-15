@@ -13,39 +13,10 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-// Counter-dash slash tuning (all switchable live in the console):
-static TAutoConsoleVariable<int32> CVarSlashTrail(TEXT("Hero.SlashTrail"), 1, TEXT("1 = draw a light trail behind the katana during the counter-dash slash (0 = off)."));
-
 static TAutoConsoleVariable<int32> CVarTestGlow(TEXT("Hero.TestGlow"), 0, TEXT("Test: 1 = show the power-up blade glow without a real power-up."));
 
 namespace
 {
-// One hero only: the state of the slash effects lives here (reset in NativeInitializeAnimation).
-bool GHaveTrail = false;
-FVector GLastTip = FVector::ZeroVector;
-
-// Light trail: one single line along the path of the katana tip. Debug lines only, easy to switch off (Hero.SlashTrail 0).
-void SampleSlashTrail(const ACharacter* Hero)
-{
-#if ENABLE_DRAW_DEBUG
-    const UHeroKatanaComponent* Katana = Hero->FindComponentByClass<UHeroKatanaComponent>();
-    const USkeletalMeshComponent* Mesh = Hero->GetMesh();
-    if (!Katana || !Mesh || !Katana->GetStaticMesh() || !Hero->GetWorld()) { GHaveTrail = false; return; }
-    const FBox B = Katana->GetStaticMesh()->GetBoundingBox();
-    const FTransform T = Katana->GetComponentTransform();
-    const FVector EndA = T.TransformPosition(FVector(0.f, 0.f, B.Min.Z));
-    const FVector EndB = T.TransformPosition(FVector(0.f, 0.f, B.Max.Z));
-    const FVector Hand = Mesh->GetBoneLocation(TEXT("RightHand"));
-    const FVector Tip = FVector::DistSquared(EndA, Hand) > FVector::DistSquared(EndB, Hand) ? EndA : EndB;
-    if (GHaveTrail)
-    {
-        const FColor Col(185, 40, 45); // muted red: stands out from the gold afterimages without shouting
-        DrawDebugLine(Hero->GetWorld(), GLastTip, Tip, Col, false, .3f, 0, 3.f);
-    }
-    GLastTip = Tip; GHaveTrail = true;
-#endif
-}
-
 // Power-up (double damage on the next counter-dash): the katana blade glows red while it lasts.
 void UpdateBladeGlow(const ACharacter* Hero)
 {
@@ -97,7 +68,13 @@ static TAutoConsoleVariable<float> CVarTestSlash(TEXT("Hero.TestSlashAt"), 0.f, 
 namespace
 {
 enum EClip { Idle, Walk, Run, JumpStart, Fall, Land, DoubleJump, Dash, Parry,
-             TurnL, TurnR, StrafeLWalk, StrafeRWalk, StrafeLRun, StrafeRRun, HangShimmy, HangToCrouch, CrouchToStand, JumpToHang, Roll, Slash, Stop, AirDash, Count };
+             TurnL, TurnR, StrafeLWalk, StrafeRWalk, StrafeLRun, StrafeRRun, HangShimmy, HangToCrouch, CrouchToStand, JumpToHang, Roll, Slash, Stop, AirDash, HitReact, Count };
+
+// Hit reaction (one hero only, reset in NativeInitializeAnimation): health seen last frame, -1 = not read yet.
+float GLastHeroHealth = -1.f;
+constexpr float HitReactRate = 1.9f;
+constexpr float HitReactStrength = 0.75f;   // blend weight of the hit clip, lower = smaller bend (katana stays away from the head)
+constexpr float HitReactKeep = 0.6f;   // share of the clip that is played before it fades out
 
 // A normal dash that started in the air plays the leaping pose (one hero only, reset in NativeInitializeAnimation).
 bool GDashFromAir = false;
@@ -156,13 +133,13 @@ bool UMainHeroAnimInstance::GetSyncPhase(const UAnimSequence* From, const UAnimS
 void UMainHeroAnimInstance::NativeInitializeAnimation()
 {
     Super::NativeInitializeAnimation();
-    GHaveTrail = false;
     Clips.Reset();
     GRunLast = GStopping = false;
     GDashFromAir = false;
+    GLastHeroHealth = -1.f;
     for (const TCHAR* Name : {TEXT("Idle"), TEXT("Walk"), TEXT("RunFast"), TEXT("JumpUp"), TEXT("FallLoop"), TEXT("LandSoft"), TEXT("FrontFlip"), TEXT("Dash"), TEXT("Parry"),
                               TEXT("TurnLeft"), TEXT("TurnRight"), TEXT("StrafeLeftWalk"), TEXT("StrafeRightWalk"), TEXT("StrafeLeftRun"), TEXT("StrafeRightRun"),
-                              TEXT("HangShimmy"), TEXT("HangToCrouch"), TEXT("CrouchToStand"), TEXT("JumpToHang"), TEXT("Roll54"), TEXT("ThrustSlash"), TEXT("RunStop"), TEXT("AirDash")})
+                              TEXT("HangShimmy"), TEXT("HangToCrouch"), TEXT("CrouchToStand"), TEXT("JumpToHang"), TEXT("Roll54"), TEXT("ThrustSlash"), TEXT("RunStop"), TEXT("AirDash"), TEXT("HitReact")})
     {
         // The parry pose is the original Parry clip; the other parry clips (BlockStart, Parry1, ParryMixamo, ...) stay in the project unused.
         Clips.Add(LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/_Game/Art/Main/Anims/Anim_Main_%s.Anim_Main_%s"), Name, Name)));
@@ -432,12 +409,26 @@ void UMainHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
             }
         }
     }
+    // Hit reaction: whenever the hero loses health the stomach-hit clip plays on the upper body (legs keep moving).
+    {
+        float Health = -1.f;
+        for (const UActorComponent* Comp : Hero->GetComponents())
+            if (Comp && Comp->GetClass()->GetName().StartsWith(TEXT("AC_Health"))) { Health = ReadFloat(Comp, TEXT("Health"), -1.f); break; }
+        if (Health >= 0.f)
+        {
+            if (GLastHeroHealth >= 0.f && Health < GLastHeroHealth - .01f && Clips.IsValidIndex(HitReact) && Clips[HitReact])
+            {
+                PlayOverlay(Clips[HitReact], HitReactRate);
+                ParryUntil = Clock + Clips[HitReact]->GetPlayLength() * HitReactKeep / HitReactRate;   // only the first part of the clip, the tail looks odd
+                ParryStrengthTarget = HitReactStrength;
+                OverlayStrength = HitReactStrength;
+            }
+            GLastHeroHealth = Health;
+        }
+    }
     OverlayStrength = FMath::FInterpTo(OverlayStrength, ParryStrengthTarget, DeltaSeconds, 14.f);
     OverlayOutTime = bDashing ? ParryDashFadeOutTime : ParryFadeOutTime;
 
-    // Red trail behind the katana while the counter-dash slash is on screen.
-    if (bCounterNow && CVarSlashTrail.GetValueOnGameThread() > 0) SampleSlashTrail(Hero);
-    else GHaveTrail = false;
     UpdateBladeGlow(Hero);
     UpdateKatanaTip(Hero);
 

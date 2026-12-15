@@ -52,7 +52,7 @@ zum anvisierten Gegner, sonst zum nächsten, und folgt Ziel bzw. Spieler zu
 Mit Parry zurückschlagen (Parry-Fenster offen, Ball in 220): keine Ladung,
 keine Zeitlupe, kein Counter. Max. 4 Treffer. Nicht pariert → verschwindet.
 Steht man beim Drücken näher als 350 am Gegner: stattdessen Counter-Dash
-mit Ladung (2 Schaden, kein Power-up).
+mit Ladung (2 Schaden, kein Power-up, keine Kette danach, gibt 1 Leben zurück: FinishCounterDash ruft HealOne und schließt das Kettenfenster; das ist die einzige Heilung im Spiel).
 * Power-up: Kommt man während eines normalen Dashs (Shift) einem Gegner
 näher als PowerDashHitRadius (180) und lag der Dash-Start mindestens
 PowerDashMinDistance (300) von ihm entfernt → 4 s +2 Schaden auf den
@@ -67,8 +67,28 @@ oben links (1 Viereck pro Leben), Gegner rot über dem Kopf.
 ruft je nach Gegnertyp StartAttack bzw. StartShoot auf. Fernkämpfer
 schaut per Controller-Fokus immer zum Spieler.
 * Kette: Nach jedem Counter-Dash kann man innerhalb von 1 s mit Linksklick
-zum nächsten anderen Gegner in 1500 Reichweite weiter-dashen. Jeder Gegner
+zum nächsten anderen Gegner in 3000 Reichweite (ChainRange = Lock-On-Reichweite, Abstand per Vektorlänge, nie GetDistanceTo mit offenem Pin) weiter-dashen, maximal 2 Ketten-Dashs hintereinander (ChainMax), aber nur zu
+einem Gegner im Sichtkegel der Kamera (ChainConeAngle 35°, FindChainTarget
+wählt jeden Frame den Gegner am nächsten an der Bildmitte, Lock-On-Ziel im
+Kegel hat Vorrang; kein Gegner im Kegel = Klick tut nichts). Jeder Gegner
 nur einmal pro Kette (Liste ChainHit, geleert bei neuem Parry-/Ball-Counter). Angekettete Counter-Dashs machen 1 Schaden.
+* Ziel-Markierung (WBP_TargetMarker, Widget-Komponente TargetMarker, vom Hero
+zur Laufzeit angelegt, UpdateTargetMarker): rote Raute mit dunklem Rand und gekreuzten Schwertern über dem Gegner, auf
+den der Counter-Dash nach einem Parry fliegt (geparrter Gegner bzw. Lock-On-
+Ziel), gelbe Raute über dem nächsten Kettenziel. Das Kettenziel zeigt im
+offenen Kettenfenster seine Lebensanzeige (UpdateLockHealthBar). Am Ausgang
+des Counter-Dashs steht ein halbtransparentes Vorschau-Afterimage
+(UpdateExitPreview, PreviewGhost, Ausgang = Zielpunkt + 250).
+Die Schwerter im Marker haben eine Spitze aus einem Dreieck-Bild (TipImg/TipImg2, Material M_UITip).
+* Counter-Dash-Schutz: Während bIsCounterDash ignoriert AC_Health.HandleDamage (ShouldIgnore) jeden Schaden am Spieler. Die Landepunkt-Vorschau (PreviewGhost) bleibt auch während des Counter-Dashs sichtbar.
+* Treffer-Animation: Sinkt AC_Health.Health des Helden, spielt MainHeroAnimInstance den Mixamo-Clip Anim_Main_HitReact („Stomach Hit“) als Oberkörper-Overlay.
+* Treffer-Effekte (BP_HitFX in _Game/VFX): AC_Health.HandleDamage ruft vor dem
+Abziehen SpawnHitFX auf. Schadenszahl (WBP_DamageNumber, Screen-Space, 0,6 s)
+bei jedem Treffer, Slash (zwei Ellipsoide, M_SlashFX/MI_SlashRed) nur bei
+Gegnern. Kein bleibender Schnitt am Gegner (noch offen).
+* Lebensanzeigen sind eine durchgehende Sue-Leiste (WBP_SegmentBar im Modus bLifeStyle, Assets in _Game/UI/SueBar) mit dünnen weißen Strichen pro Leben (WBP_BarCell) und bei niedrigem Leben (≤ 40 %) blinkt die grüne Leiste selbst zwischen Grün und Rot (Tick in WBP_SegmentBar, BaseColor/ApplyColor). Verlorenes Leben leuchtet dunkelorange nach (DelayColor/NoiseDelayColor in M_Statusbar). Strichbreite = 1 Pixel (1 / Viewport-Skalierung in WBP_BarCell). Der Rahmen um die Leiste (PowerFrame) ist nur 1 dick. Die Ladungen sind zwei Mana-Kugeln (WBP_ManaOrb, Material M_ManaOrb, HUD-Funktion UpdateOrbs; halbe Ladung = halb gefüllt), kein ChargeSegments mehr. Die Spieler-Leiste (Größe 33) sitzt im Stein-Rahmen HealthFrameImg (285×47, T_HPFrame_Ornate, _Game/UI/FantasyKit); der Rahmen nutzt das UI-Material M_FrameGlow (Textur + Vertex-Color-Flag: Tönung (1,1,0) = Power-up → Material färbt kräftig gold, WBP_HUD.Tick setzt die Tönung; Tönung über 1 wird von Slate abgeschnitten, deshalb per Material), PowerFrame ist nur noch durchsichtiger Halter. Zeigt ein Gegner seine Leiste (ApplyLockHealthTarget), setzt SyncHealthBar LastMax auf 0, damit die Leiste sofort den echten Wert zeigt statt von einem alten Wert zu animieren. WBP_SegmentBar.SetValue tut im Lebensleisten-Modus nichts, solange das Material der Sue-Leiste (FillBar_MID) noch nicht existiert (frisch angelegtes Widget), und versucht es im nächsten Frame erneut; sonst ging der erste Wert verloren und die Leiste blieb voll. Die Leisten haben dezenten Glanz/Schimmer (Custom-Node am Emissive von M_Statusbar). Gegner-Leisten (Größe 14) haben über SetEnemyLook einen dunklen Rahmen mit rotem Rand (EnemyFrame in WBP_SegmentBar). In WBP_ManaOrb muss die SizeBox bOverride_Width/HeightOverride an haben. SetValue(Current, Max, …) ist unverändert.
+* Lebensanzeige (WBP_Segment, nur noch Ladungs-Vierecke): Ghost-Border zeigt verlorene Vierecke kurz
+aufgehellt und blendet sie aus (Nachzieh-Effekt).
 * Parry: 0,75 s Zeitlupe (Faktor 0,2), Counter-Dash beendet sie sofort.
 Ein Druck pariert genau einen Treffer (Schlag, Projektil oder Ball): jeder
 erfolgreiche Parry ruft ConsumeParry (C++), das das Parry-Fenster schließt
@@ -132,8 +152,13 @@ nur markiert (Anzeige auf spine\_04) und ist Ziel des Counter-Dashs; Kamera
 bleibt frei (allowTracking aus, Kamera-Steuerung Freecam). Im Lock-On
 schaut die Figur zum Ziel und läuft seitwärts (Strafe-Clips Gehen/Rennen,
 rückwärts = Laufclip rückwärts), sonst dreht sie in Laufrichtung. Beim Anvisieren dreht die Kamera einmal zum Ziel
-(nur Yaw), danach ist sie wieder frei. Dreht die Kamera mehr als 40° vom
-Ziel weg (LockViewAngle), löst sich das Lock-On und man kann neu anvisieren.
+(nur Yaw), danach ist sie wieder frei. Das Lock-On löst sich erst, wenn das
+Ziel LockLostTime (1 s) lang nicht im Bild war (CheckLockView, per
+ProjectWorldToScreen; LockViewAngle wird nicht mehr benutzt), oder bei mehr als
+3000 Abstand (Plugin). trackingRequiresLOS ist aus. Der Lock-On-Punkt ist orange
+(Farbe in M_GradientCircle). Der Counter-Dash nach dem Parry fliegt nur zu
+Zielen näher als CounterRange (3000): sonst Lock-On-Ziel übersprungen, dann
+geparrter Gegner, sonst geradeaus.
 Das anvisierte Ziel zeigt seine Lebensanzeige über dem Kopf (Widget-
 Komponente HealthBar mit WBP\_SegmentBar; der Hero richtet sie zur
 Laufzeit ein). Neue Gegner brauchen nur eine Widget-Komponente HealthBar

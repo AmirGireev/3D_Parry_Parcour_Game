@@ -12,6 +12,12 @@
 		"output": "C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Intermediate/Build/Win64/x64/UnrealEditor/Development/Parry_Parcour_Game/PerModuleInline.gen.cpp.obj"
 	},
 	{
+		"file": "C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Source/Parry_Parcour_Game/BossAppearance.cpp",
+		"command": "\"C:/Program Files/LLVM/bin/clang-cl.exe\" @\"C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Intermediate/Build/Win64/x64/UnrealEditor/Development/Parry_Parcour_Game/BossAppearance.cpp.obj.rsp\" ",
+		"directory": "C:/Program Files/Epic Games/UE_5.8/Engine/Source",
+		"output": "C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Intermediate/Build/Win64/x64/UnrealEditor/Development/Parry_Parcour_Game/BossAppearance.cpp.obj"
+	},
+	{
 		"file": "C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Source/Parry_Parcour_Game/CombatPreviewAnimInstance.cpp",
 		"command": "\"C:/Program Files/LLVM/bin/clang-cl.exe\" @\"C:/Users/amirg/Desktop/Game Projects/Unreal Engine/Parry_Parcour_Game/Intermediate/Build/Win64/x64/UnrealEditor/Development/Parry_Parcour_Game/CombatPreviewAnimInstance.cpp.obj.rsp\" ",
 		"directory": "C:/Program Files/Epic Games/UE_5.8/Engine/Source",
