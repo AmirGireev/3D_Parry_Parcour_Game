@@ -102,7 +102,7 @@ des Ziels + eigene halbe Kapselhöhe + CounterAimOffset (10), so bleibt man
 auf Bodenhöhe des Gegners (ohne Kapsel z. B. Turm: Mitte der
 Kollisions-Bounds) und fliegt 250 darüber hinaus. Das Ziel bekommt am Ende des
 Counter-Dashs garantiert Schaden, falls die Berührung ausgefallen ist.
-* Bewegung: Sprung und Dash in Eingaberichtung, Coyote-Time 0,15 s,
+* Bewegung: Sprung und Dash in Eingaberichtung, Coyote-Time 0,15 s (Variable CoyoteTime im Hero; Sprung im Fenster = normaler erster Sprung mit Luftsprung danach, später Sprung = Luftsprung mit Salto),
 Laufen 900, Jump Z 1000, Gravity 2,8. Nach dem Dash bleibt Schwung
 (80 % der Dash-Geschwindigkeit, max. +700 über Laufen) und baut sich weich
 ab; Springen im/direkt nach dem Dash bricht ihn ab und behält den Schwung

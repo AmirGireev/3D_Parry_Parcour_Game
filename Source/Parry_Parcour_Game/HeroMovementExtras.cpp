@@ -426,9 +426,15 @@ void UHeroMovementExtras::UpdateAirRules()
         // the max becomes Base - N + 1 (both with and without reset exactly the remaining jumps are possible).
         AirJumpsUsed = FMath::Max(AirJumpsUsed, H->JumpCurrentCount);
         if (H->JumpCurrentCount < AirJumpsUsed) H->JumpCurrentCount = AirJumpsUsed;
-        if (AirJumpsUsed > 0 || bAirDashUsed || bDashing)
+        // Only after a dash. Without one nothing resets Unreal's counter, so its own count and the Blueprint's
+        // JumpMaxCount stay as they are: walking off a ledge and jumping inside the coyote time leaves the counter
+        // at 2 with a max of 3 (the Blueprint already added the extra count for the missing ground jump), so exactly
+        // one air jump is left. Lowering the max here took that air jump away.
+        if (bAirDashUsed || bDashing)
         {
-            const int32 Want = FMath::Max(1, BaseMaxCount - AirJumpsUsed + 1);
+            // The coyote time's extra count is not a real jump, so it never counts into the base.
+            constexpr int32 NormalJumpCount = 2;
+            const int32 Want = FMath::Max(1, FMath::Min(BaseMaxCount, NormalJumpCount) - AirJumpsUsed + 1);
             H->JumpMaxCount = Want;
             WrittenMaxCount = Want;
         }

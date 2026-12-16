@@ -183,21 +183,23 @@ void UMainHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
     const int32 JumpCount = Hero->JumpCurrentCount;
     if (!bFalling) bDoubleJump = false;
     // Any jump in the air is a double jump. Walking off a ledge makes Unreal count the fall as a jump too, so a jump
-    // from falling goes 0 -> 2 in one step. Within the coyote time that is still the first (ground) jump; once the
-    // coyote time is over it is an air jump and gets the flip as well.
-    const float CoyoteTime = ReadFloat(Hero, TEXT("CoyoteTime"), .2f);
-    const bool bLateAirJump = bWasFalling && LastJumpCount == 0 && (Clock - AirStart) > CoyoteTime + .05f;
-    // A jump from falling right at the edge (inside the coyote time) looks like a first jump at that moment, but the
-    // game then grants no further jump: it already was the last one, i.e. the air jump. Shortly after such a jump,
-    // "no jumps left" turns it into the flip. (A dash right before resets Unreal's counter, that is not an air jump.)
+    // from falling goes 0 -> 2 in one step. The Blueprint raises JumpMaxCount to 3 for the coyote time: a jump inside it
+    // leaves one jump over, so it is the normal first jump (no flip) and the next one is the air jump. Once the coyote
+    // time is over JumpMaxCount is back at 2: the same 0 -> 2 jump uses the last count, so it is the air jump and gets
+    // the flip. The Blueprint's JumpMaxCount is the only thing that decides this, no time is measured here.
+    // (A dash right before resets Unreal's counter, that is not an air jump, except after a dash in the air: the ground
+    // jump is gone by then, so the next jump from falling is always the last one. HeroMovementExtras only lowers
+    // JumpMaxCount for it one frame after the jump, too late to see here, so the air-dash flag decides.)
     if (bDashing) LastDashTime = Clock;
-    if (bFalling && JumpCount >= 2 && LastJumpCount == 0 && !bLateAirJump && Clock - LastDashTime > .4f) FallJumpTime = Clock;
-    const bool bOutOfJumps = !bDoubleJump && Clock - FallJumpTime < .25f && JumpCount >= Hero->JumpMaxCount;
-    const bool bStartDoubleJump = bFalling && ((JumpCount >= 2 && JumpCount > LastJumpCount && (LastJumpCount >= 1 || bLateAirJump)) || bOutOfJumps);
+    const UHeroMovementExtras* JumpExtras = Hero->FindComponentByClass<UHeroMovementExtras>();
+    const bool bAirDashed = JumpExtras && JumpExtras->bAirDashUsed;
+    const bool bJumpFromFall = bFalling && JumpCount >= 2 && LastJumpCount == 0 && (bAirDashed || Clock - LastDashTime > .4f);
+    const bool bLateAirJump = bJumpFromFall && (bAirDashed || JumpCount >= Hero->JumpMaxCount);
+    const bool bStartDoubleJump = bFalling && JumpCount >= 2 && JumpCount > LastJumpCount && (LastJumpCount >= 1 || bLateAirJump);
     if (bStartDoubleJump)
     {
-        bDoubleJump = true; DoubleJumpStart = Clock; FallJumpTime = -10.f;
-        UE_LOG(LogTemp, Display, TEXT("AirJump flip: late=%d outOfJumps=%d airTime=%.2f count=%d max=%d"), bLateAirJump ? 1 : 0, bOutOfJumps ? 1 : 0, Clock - AirStart, JumpCount, Hero->JumpMaxCount);
+        bDoubleJump = true; DoubleJumpStart = Clock;
+        UE_LOG(LogTemp, Display, TEXT("AirJump flip: late=%d airTime=%.2f count=%d max=%d"), bLateAirJump ? 1 : 0, Clock - AirStart, JumpCount, Hero->JumpMaxCount);
     }
     // The backflip plays once (its own Rate Scale included), afterwards the normal fall takes over.
     // The clip ends in a landing crouch (hips drop in the last 3 frames); we leave it before that and fade into the fall.
