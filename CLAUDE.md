@@ -48,7 +48,7 @@ Ausweichen-für-Ladung mehr.
 Vierecke unter der Lebensanzeige, halb transparent = halbe Ladung.
 * Ping-Pong-Ball (E / L2, IA\_Ball, BP\_PingPongBall): kostet 1 Ladung, fliegt
 zum anvisierten Gegner, sonst zum nächsten, und folgt Ziel bzw. Spieler zu
-100 %. Treffer = 1 Schaden, dann zurück zum Spieler (1800 → 3200 → 5500).
+100 %. Treffer = 1 Schaden, dann zurück zum Spieler (Hinflug immer 2000; Rückflug zufällig im Bereich 1900–2700 / 3200–4000 / 4500–5500 je nach Treffer 1/2/3, alle 0,12–0,3 s ein neuer Wert, weich angeglichen; kein Start-Schub und keine Wartezeit; Orb NS_PingPongOrb mit Eigenrotation, ohne Bogen).
 Mit Parry zurückschlagen (Parry-Fenster offen, Ball in 220): keine Ladung,
 keine Zeitlupe, kein Counter. Max. 4 Treffer. Nicht pariert → verschwindet.
 Steht man beim Drücken näher als 350 am Gegner: stattdessen Counter-Dash
@@ -102,7 +102,7 @@ des Ziels + eigene halbe Kapselhöhe + CounterAimOffset (10), so bleibt man
 auf Bodenhöhe des Gegners (ohne Kapsel z. B. Turm: Mitte der
 Kollisions-Bounds) und fliegt 250 darüber hinaus. Das Ziel bekommt am Ende des
 Counter-Dashs garantiert Schaden, falls die Berührung ausgefallen ist.
-* Bewegung: Sprung und Dash in Eingaberichtung, Coyote-Time 0,15 s (Variable CoyoteTime im Hero; Sprung im Fenster = normaler erster Sprung mit Luftsprung danach, später Sprung = Luftsprung mit Salto),
+* Bewegung: Sprung und Dash in Eingaberichtung, Coyote-Time 0,18 s (Variable CoyoteTime im Hero; Sprung im Fenster = normaler erster Sprung mit Luftsprung danach, später Sprung = Luftsprung mit Salto),
 Laufen 900, Jump Z 1000, Gravity 2,8. Nach dem Dash bleibt Schwung
 (80 % der Dash-Geschwindigkeit, max. +700 über Laufen) und baut sich weich
 ab; Springen im/direkt nach dem Dash bricht ihn ab und behält den Schwung
@@ -115,9 +115,13 @@ Turm schießt nur bis 2500. Fernkämpfer weicht unter RetreatDistance (900)
 zurück und macht nach jedem Schuss einen Seitenschritt. Die KI-Controller
 starten nur den Behavior Tree.
 * Angriffs-Warnung: Jeder Gegner (BP\_EnemyBase, BP\_Turret und alle neuen)
-zeigt 0,5 s vor dem Angriff ein rotes „!“ über dem Kopf (WBP\_AttackWarning
-als Widget-Komponente AttackWarning). PlayTelegraph = dieses Symbol, kein
-Aufblähen. Neue Gegner müssen das ebenfalls haben.
+zeigt 0,5 s vor dem Angriff eine Warnung über dem Kopf (WBP\_AttackWarning
+als Widget-Komponente AttackWarning, DrawSize 120×120): kleine dunkle Scheibe (33) mit rotem
+Rand, rotes Leuchten dahinter und ein Ring (56), der in 0,5 s auf die
+Scheibe schrumpft (trifft sie genau beim Angriff), Pop-in und Pochen, kein „!“ mehr. Die
+Animation läuft im Widget (Elapsed, Reset in Event Construct, Tick mit
+Zeitdilatation), weil das Widget beim Einblenden neu konstruiert wird.
+PlayTelegraph = dieses Symbol. Neue Gegner müssen das ebenfalls haben.
 * Parry-Kugel (ParryVisual) ist im Spiel unsichtbar (Hidden in Game).
 * Nahkämpfer nutzt ABP\_Manny\_Combat und greift zufällig mit Heavy Attack
 (AM\_ChargedAttack, 1 Treffer) oder Combo (AM\_ComboAttack, 3 Treffer) aus
@@ -130,10 +134,63 @@ letzte geparierte Treffer löst Zeitlupe, Counter-Fenster und Stagger aus.
 Trifft ein Teil der Combo den Spieler, gibt es für diesen Angriff keinen
 Counter. Teil-Parry = grüne, kleine Funken, letzter Parry =
 rote, größere Funken (ein Effekt NS_ParryBurst, Werte in BP_PlayerHero.SpawnParrySparkAt, Ort am Berührungspunkt).
-* Nahkämpfer blitzt 0,1 s vor jedem Treffer rot auf (FlashRed in BP\_EnemyBase,
-Overlay M\_HitFlash 0,15 s, vorheriges Overlay wie die Markierung bleibt
-erhalten). In StartAttack steht vor jedem HitboxOn: Delay (alt − 0,1) →
-FlashRed → Delay 0,1. Overlay-Materialien brauchen „Used with Skeletal Mesh“.
+* Kein roter Aufblitz mehr beim Nahkämpfer (FlashRed-Aufrufe aus StartAttack
+entfernt, die Delays blieben; FlashRed/EndFlash/SaveOverlayIfNotFlash in
+BP\_EnemyBase und M\_HitFlash sind ungenutzt). Overlay-Materialien brauchen
+„Used with Skeletal Mesh“.
+* Neue Gegner (Bull, Golem …) erben von BP\_AmirEnemyBase (\_Game/Enemies/AmirEnemys,
+Kind des Original-BP\_EnemyBase, damit die Casts im Helden greifen; alte Gegner
+bleiben unberührt). Dort: bIsAttacking, MaxHealth (Standard 4, BeginPlay setzt es
+nach dem Original-ApplyStartHealth; BeginPlay wiederholt dafür die Original-Schritte
+Timer UpdateTarget/IgnoreCamera/ApplyStartHealth, weil sich der Eltern-Aufruf per
+Werkzeug nicht einfügen ließ), EndAttack (Hitbox aus, bIsAttacking/bHitDealt zurück,
+ruft Dispatcher OnAttackFinished). Anim-Notifies statt Delay: AN\_AttackWarning
+(ruft PlayTelegraph) und Notify-State ANS\_AttackHitbox (Begin = HitboxOn, End =
+HitboxOff), beide in AmirEnemys, wirken auf jeden Besitzer vom Typ BP\_EnemyBase.
+Warnung bleibt 0,5 s lang, unabhängig von der Abspielrate.
+Angriffe als Daten: DA\_AttackData (PrimaryDataAsset-Blueprint in AmirEnemys; Felder
+AttackMontage, Parts, PlayRate, MinRange, MaxRange, Cooldown, Weight, Damage). Der Gegner
+hat die Liste Attacks. PickAttack(Distance) wählt nach Abstand, Cooldown (AttackReadyTimes)
+und Gewicht, nie zweimal derselbe Angriff hintereinander (nur wenn sonst keiner passt).
+TryAttack(Target) misst den Abstand per Vektorlänge, wählt und startet per
+StartAttackIndex (setzt bIsAttacking, BeginAttack(Parts), AttackDamage, spielt die Montage;
+Timer AttackMontageEnd ruft nach der Montagelänge EndAttack). Stagger: WatchStagger (Timer
+0,05 s) bricht bei bIsStaggered + bIsAttacking die Angriffs-Montage ab und ruft EndAttack
+(OnParried selbst ist im Original ein Custom Event und lässt sich im Kind nicht überschreiben);
+StaggerTime wird bei BeginPlay auf die Länge von StaggerMontage gesetzt.
+BP\_AmirEnemyBase ruft am Ende von BeginPlay den leeren Event OnBeginPlayHook auf; Kinder
+hängen dort ihren Start ein (BeginPlay selbst nicht überschreiben, der Eltern-Aufruf fehlt dort).
+AIC\_Enemy aus AmirEnemys startet keinen Behavior Tree mehr. Der frühere Test-Gegner BP\_TestEnemy
+samt Test-Angriffen und -Montagen ist entfernt.
+KI der neuen Gegner (BP\_AmirEnemyBase, statt Behavior Tree, weil sich BTs per Werkzeug nicht anlegen
+lassen): Timer AIThink alle 0,1 s. Spieler im DetectRadius → bAggro, ab 1,5 × Radius weg. Abbruch:
+bei Tod, Stagger, Angriff oder Treffer-Reaktion bleibt der Gegner stehen. Weit weg (> RunDistance 900)
+Gehen (WalkSpeed 250), dazwischen Rennen (RunSpeed 650), unter AttackDistance (450) TryAttack, sonst
+Umkreisen (Richtung wechselt alle 1–3 s). Rückzug nur mit bRanged (unter RetreatDistance).
+Nach jedem Angriff (EndAttack) Pause von 0,5–1,5 s zufällig (NextAttackTime, TryAttack gibt
+vorher false, die KI umkreist dann). LaunchAttack verkettet alle Abschnitte der Montage zur Laufzeit
+(MontageSetNextSection), weil die kopierten Montagen nicht verkettet sind. Warnung: genau einmal pro Angriff, 0,5 s bevor der Angriff beginnt (Zeichen „gleich fängt er an“,
+nicht „gleich Schaden“, auch nicht zwischen Combo-Treffern). StartAttackIndex setzt bIsAttacking,
+ruft PlayTelegraph und startet per Timer LaunchAttack nach 0,5 s: dort LockFacing, BeginAttack und die
+Montage. Fokus (SetFocus) auf den Spieler bis zum Ende der Warnung (LockFacing), dann
+bleibt die Richtung bis EndAttack. AN\_AttackWarning wird in Montagen nicht mehr gesetzt. Treffer-Reaktion: AC\_Health.OnHealthChanged → OnHealthChangedAmir →
+HitReact (nicht bei Tod, Stagger, Cooldown HitReactCooldown 0,8 s; nicht bei bBoss; nicht während
+eines Angriffs bei bSuperArmor, Standard an). Montage nach Richtung aus den Listen
+HitFront/Back/Left/RightMontages (leer = keine Animation, Front als Ersatz). Tod: BeginPlay löst die
+Original-Bindung OnDeath → HandleDeath und bindet DeathHandler: Hitbox/Timer/KI/Kollision aus,
+zufällige Montage aus DeathMontages, 0,3 s vor Ende eingefroren (PauseAnims), Mesh-Kollision aus,
+Unpossess, nach CorpseLifetime (4 s) zerstört; ohne Montage wie früher Ragdoll. Neue Gegner füllen
+die Montage-Listen und AttackDistance/RunDistance selbst. Angriffs-Montagen bekommen auf der Spur
+„AmirAttack“ die Notifies ANS\_AttackHitbox (Fenster um den Treffer, ca. 0,15 s; keine Warn-Notifies).
+Montagen selbst lassen sich per Werkzeug nicht anlegen (Skelett/Länge nicht setzbar, Fabrik nicht
+erzeugbar): der Nutzer erstellt sie per Rechtsklick → Create AnimMontage (Ordner AmirEnemys/Bull).
+Die Notifies werden per Werkzeug gesetzt: Blueprint-Funktionsbibliothek
+AnimationBlueprintLibrary (AddAnimationNotifyEvent/-StateEvent) in einem temporären Actor-Blueprint,
+dessen Konstruktionsskript beim Platzieren läuft (Skript läuft mehrfach pro Platzieren: erst per
+Name entfernen, dann hinzufügen); danach Montage per set_properties (rateScale) als geändert
+markieren und gezielt speichern, sonst schreibt save_assets sie nicht. Die alten Notifies
+(AN\_AttackDamage usw.) bleiben, sie wirken nur auf die alten Gegnerklassen.
+Bull-Vorarbeit: Montagen in AmirEnemys/Bull (AM\_Bull\_*), Hitbox-Fenster gesetzt (ComboA 0,44/1,26, Attack3 0,43, Attack5 0,48/0,95/1,31 plus AN\_ShootProjectile bei 1,96 = 4. Treffer). ShootProjectile (BP\_AmirEnemyBase, ShotForward 150, ShotUp 100) schießt BP\_projectileBase auf den Spieler, aufgerufen vom Notify AN\_ShootProjectile. ABP\_Bull (Blendspace BS\_Bull\_Locomotion, Speed 0–650 → Slot DefaultSlot, Variable Speed im EventGraph) und Angriffsdaten DA\_Attack\_Bull\_ComboA (Parts 2) / Attack3 (Parts 1) / Attack5 (Parts 4) in AmirEnemys; BP\_Bull (AmirEnemys/Bull, Kind von BP\_AmirEnemyBase): Mesh SK\_SciFi\_Beast06\_Skin1 (Pack bleibt in /Game/SciFi\_Beast06), Kapsel 90 / 157,5, Mesh Yaw 270 Skalierung 1,5 Z −157,5, HealthBar Z 210, AttackWarning Z 255, Angriffs-PlayRate 0,45, Pause nach Angriff AttackPauseMin/Max 1,5–3 s (Standard 0,5–1,5), Werte Walk 250 / Run 650 / RunDistance 900 / AttackDistance 300, MaxHealth 9. Geerbte Komponenten (HealthBar, AttackWarning, AttackHitbox) werden im Kind über den Pfad `BP_Bull_C:<Name>_GEN_VARIABLE` gesetzt, nie über den Eltern-Pfad. Bull-Projektil (startet am Socket „Mouth“ am Knochen Jaw von SK\_SciFi\_Beast06\_Skin1): BP\_BullFireball (Kind von BP\_projectileBase, Niagara NS\_Orb\_4\_Small aus Mayu's Orb VFX Collection in \_Game/VFX/MayuOrbs, InitialLifeSpan 0 = bleibt bis Parry oder Treffer); BP\_AmirEnemyBase.ShootProjectile spawnt ihn bei bFireballShot (an im Bull), sonst das normale Projektil.
 * Gegner blockieren die Kamera nicht (BP\_EnemyBase IgnoreCamera bei BeginPlay:
 alle Kollisionen ignorieren den Kamera-Kanal).
 * Spielfigur: Fuchs-Krieger mit Mixamo-Rig (Mesh Meshy\_...\_remesh\_tri in
