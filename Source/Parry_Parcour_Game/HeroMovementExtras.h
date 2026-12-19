@@ -124,11 +124,14 @@ private:
     float ParryTurnYaw = 0.f, ParryTurnSpeed = 0.f, SavedAnimRate = 1.f;
     FVector ParryRecoilApplied = FVector::ZeroVector;
     void UpdateAirRules();
+    void FollowSlope();
     void UpdateTurnInPlace(float Dt);
     float LastStandTime = 0.f, TurnTargetYaw = 0.f, TurnStartTime = 0.f;
     int32 AirJumpsUsed = 0;
     int32 BaseMaxCount = 2, WrittenMaxCount = INDEX_NONE;
     bool bWasDashing = false, bWasOnGround = true;
+    /** A normal dash that started on the ground and still follows the floor. */
+    bool bDashFollowsFloor = false;
 public:
     /** True once a normal dash was used in the current air time. */
     bool bAirDashUsed = false;

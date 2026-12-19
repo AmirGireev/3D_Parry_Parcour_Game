@@ -393,8 +393,9 @@ void UHeroMovementExtras::UpdateAirRules()
     if (!Move) return;
     // Real ground check: the dash ends by switching to "walking" even in mid-air, which made the movement
     // component claim ground for a frame and refilled jumps and the air dash.
-    const bool bOnGround = IsOnGround();
     const bool bDashing = ReadBool(TEXT("bIsDashing"));
+    // Dashing up a slope has upward speed, which the ground check would read as being in the air.
+    const bool bOnGround = IsOnGround() || (bDashing && bDashFollowsFloor);
     const bool bCounter = ReadBool(TEXT("bIsCounterDash"));
     const float Now = GetWorld()->GetTimeSeconds();
 
@@ -445,9 +446,40 @@ void UHeroMovementExtras::UpdateAirRules()
     {
         LastDashStart = Now;
         if (!bWasOnGround && !bCounter) bAirDashUsed = true;
+        bDashFollowsFloor = bWasOnGround;
     }
+    if (!bDashing || bCounter) bDashFollowsFloor = false;
+    if (bDashFollowsFloor) FollowSlope();
     bWasDashing = bDashing;
     bWasOnGround = bOnGround;
+}
+
+// The dash flies level, so on a slope it ended above the floor (downhill) or pushed into it (uphill).
+// Tilt it along the floor below; on flat floors nothing changes. Past an edge it flies on level.
+void UHeroMovementExtras::FollowSlope()
+{
+    ACharacter* H = Hero();
+    UCharacterMovementComponent* Move = H->GetCharacterMovement();
+    if (Move->MovementMode != MOVE_Flying) return;
+    const FVector C = H->GetActorLocation();
+    const float Reach = H->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Move->MaxStepHeight;
+    FHitResult Floor;
+    const FCollisionQueryParams Q(SCENE_QUERY_STAT(HeroDashFloor), false, H);
+    // World static only: the dash passes through everything else (enemies, dynamic objects).
+    const bool bFloor = GetWorld()->LineTraceSingleByObjectType(Floor, C, C - FVector(0, 0, Reach), FCollisionObjectQueryParams(ECC_WorldStatic), Q)
+        && !Floor.bStartPenetrating && Floor.ImpactNormal.Z >= Move->GetWalkableFloorZ();
+    if (!bFloor)
+    {
+        bDashFollowsFloor = false;
+        Move->Velocity.Z = 0.f;
+        return;
+    }
+    const FVector N = Floor.ImpactNormal;
+    const FVector V = Move->Velocity;
+    const float Rise = -(N.X * V.X + N.Y * V.Y) / N.Z;
+    if (FMath::IsNearlyEqual(Rise, (float)V.Z, 1.f)) return;
+    // Same speed, new direction.
+    Move->Velocity = FVector(V.X, V.Y, Rise).GetSafeNormal() * V.Size();
 }
 
 // ---------------------------------------------------------------- lock-on strafe
@@ -493,6 +525,11 @@ bool UHeroMovementExtras::FindLedge(const FVector& From, const FVector& Forward,
     const float Radius = H->GetCapsuleComponent()->GetScaledCapsuleRadius();
     FVector Fwd = Forward; Fwd.Z = 0.f;
     if (!Fwd.Normalize()) return false;
+    // Everything is grabbable unless the actor carries the tag NoGrab.
+    const auto MayGrab = [](const FHitResult& Hit)
+    {
+        return !Hit.GetActor() || !Hit.GetActor()->ActorHasTag(TEXT("NoGrab"));
+    };
     // Wall in front, probed at a few heights so short and tall ledges both register.
     FHitResult Wall;
     bool bWall = false;
@@ -504,7 +541,7 @@ bool UHeroMovementExtras::FindLedge(const FVector& From, const FVector& Forward,
         const bool bHit = ProbeRadius > 0.f
             ? W->SweepSingleByChannel(Wall, S, E, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(ProbeRadius), Q)
             : W->LineTraceSingleByChannel(Wall, S, E, ECC_Visibility, Q);
-        if (bHit && !Wall.bStartPenetrating) { bWall = true; break; }
+        if (bHit && !Wall.bStartPenetrating && MayGrab(Wall)) { bWall = true; break; }
     }
     if (!bWall || FMath::Abs(Wall.ImpactNormal.Z) > .3f) return false;
     FVector N = Wall.ImpactNormal; N.Z = 0.f; N.Normalize();
@@ -516,7 +553,7 @@ bool UHeroMovementExtras::FindLedge(const FVector& From, const FVector& Forward,
         const FVector TopStart = Wall.ImpactPoint - N * Depth;
         const FVector A(TopStart.X, TopStart.Y, From.Z + MaxLedgeAboveCenter + 40.f);
         const FVector B(TopStart.X, TopStart.Y, From.Z + MinLedgeAboveCenter - 20.f);
-        if (W->LineTraceSingleByChannel(Top, A, B, ECC_Visibility, Q) && !Top.bStartPenetrating && Top.ImpactNormal.Z >= .7f) { bTop = true; break; }
+        if (W->LineTraceSingleByChannel(Top, A, B, ECC_Visibility, Q) && !Top.bStartPenetrating && Top.ImpactNormal.Z >= .7f && MayGrab(Top)) { bTop = true; break; }
     }
     if (!bTop) return false;
     const float Above = Top.ImpactPoint.Z - From.Z;

@@ -4,6 +4,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "BossAppearance.generated.h"
 
+class USoundAttenuation;
+
 // Keeps the inherited combat mesh running its montages and gameplay notifies.
 UCLASS(ClassGroup=(Visual), meta=(BlueprintSpawnableComponent))
 class PARRY_PARCOUR_GAME_API UBossAppearance : public USkeletalMeshComponent

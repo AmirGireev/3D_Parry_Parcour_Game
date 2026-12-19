@@ -98,3 +98,6 @@ Content/__ExternalObjects__/OvergrownFactoryENV/
 # Von Editor-Werkzeugen erzeugt
 .cache/
 compile_commands.json
+
+# SuperGrid Starter Pack (Fab, ZeOrb), nur lokal; Genutztes kommt nach Content/_Game
+Content/SuperGrid/
