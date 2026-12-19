@@ -16,7 +16,7 @@
 	"Plugins": [
 		{
 			"Name": "GameplayStateTree",
-			"Enabled": true
+			"Enabled": false
 		},
 		{
 			"Name": "MeshPainting",
@@ -292,7 +292,7 @@
 		},
 		{
 			"Name": "RawInput",
-			"Enabled": true
+			"Enabled": false
 		},
 		{
 			"Name": "GameInputWindows",

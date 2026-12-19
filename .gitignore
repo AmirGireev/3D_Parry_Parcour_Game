@@ -84,3 +84,17 @@ Content/__ExternalActors__/LocomotionAnimPack/
 Content/__ExternalObjects__/LocomotionAnimPack/
 # Von Unreal erzeugte Plattform-Ordner
 Platforms/
+
+# Fab-Pakete außerhalb von _Game, nur lokal (Genutztes liegt in Content/_Game)
+Content/ParagonCountess/
+Content/DemonLord2/
+Content/MayuOrbs/
+Content/StylizedBarrierShader/
+Content/Free_Sounds_Pack/
+Content/RPG_Fantasy_SFX/
+Content/__ExternalActors__/OvergrownFactoryENV/
+Content/__ExternalObjects__/OvergrownFactoryENV/
+
+# Von Editor-Werkzeugen erzeugt
+.cache/
+compile_commands.json
